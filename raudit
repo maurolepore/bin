@@ -1,0 +1,22 @@
+#!/bin/bash
+# raudit: SAST-scan the R package in the working directory with pkgaudit.
+# Builds a source tarball to a temp dir and reports lifecycle-phase
+# findings (at_install_src / at_load). Run-only tooling: installs nothing
+# into the package. Usage: raudit [pkgdir]  (default: .)
+set -euo pipefail
+
+pkgdir="${1:-.}"
+pkgdir="$(cd "$pkgdir" && pwd)"
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+
+if ! Rscript -e 'quit(status = !requireNamespace("pkgaudit", quietly = TRUE))' >/dev/null 2>&1; then
+  echo 'pkgaudit not installed. Run once:' >&2
+  echo '  Rscript -e '"'"'remotes::install_github("tylerjssmith/pkgaudit")'"'" >&2
+  exit 1
+fi
+
+(cd "$tmpdir" && R CMD build "$pkgdir" --no-build-vignettes --no-manual > build.log 2>&1; tail -2 build.log)
+tarball="$(ls -t "$tmpdir"/*.tar.gz | head -1)"
+echo "Tarball: $tarball"
+Rscript -e "suppressMessages(library(pkgaudit)); res <- audit_tarball('$tarball'); summary(res, phase = 'at_install_src', path = FALSE); summary(res, phase = 'at_load', path = FALSE)"

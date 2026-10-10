@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# roweb3-render — fully-styled local preview for roweb3 blog drafts
+# Builds with doi.html workaround + localhost baseURL so CSS/JS load,
+# serves /tmp/roweb3-public on http://localhost:8080/
+#
+# Usage:
+#   roweb3-render              # build + serve + open draft
+#   roweb3-render --no-open    # build + serve, don't open browser
+#   roweb3-render --port 8888  # custom port
+#   PORT=8888 roweb3-render
+#
+# Cleanup when done:
+#   git -C ~/git/roweb3 checkout -- themes/ropensci/layouts/partials/blogs/doi.html
+#   pkill -f "python3 -m http.server"
+
+ROWEB3="${ROWEB3:-$HOME/git/roweb3}"
+PORT="${PORT:-8080}"
+PUBLIC="/tmp/roweb3-public"
+DRAFT="blog/2026/09/29/celebrating-ropensci/"
+DOI_PARTIAL="$ROWEB3/themes/ropensci/layouts/partials/blogs/doi.html"
+
+OPEN=true
+for arg in "$@"; do
+  case "$arg" in
+    --no-open) OPEN=false ;;
+    --port) shift; PORT="${1:-8080}" ;;
+    --port=*) PORT="${arg#--port=}" ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+  esac
+done
+# handle --port value as next arg
+if [[ "${1:-}" == "--port" ]]; then
+  PORT="${2:-8080}"
+fi
+
+export PATH="$HOME/bin:$PATH"
+
+if ! command -v hugo >/dev/null 2>&1; then
+  echo "[error] hugo not found at ~/bin/hugo (PATH=$PATH)" >&2
+  exit 1
+fi
+if [[ ! -d "$ROWEB3" ]]; then
+  echo "[error] ROWEB3 not found: $ROWEB3" >&2
+  exit 1
+fi
+
+echo "[1/4] workaround doi.html (rogue-scholar API has no entry for unpublished URL)"
+# save original only if not already stubbed
+if ! grep -q '^{{ return "" }}$' "$DOI_PARTIAL" 2>/dev/null; then
+  echo "  stubbing $DOI_PARTIAL"
+fi
+echo '{{ return "" }}' > "$DOI_PARTIAL"
+
+echo "[2/4] hugo build -> $PUBLIC (baseURL http://localhost:${PORT}/)"
+# rm -rf avoids stale footnote cache (heading [^1] previously rendered as ^[...])
+rm -rf "$PUBLIC"
+# ignoreErrors in config.toml already handles registry.json fetch; packages/single.html nil error is expected
+hugo -d "$PUBLIC" --buildFuture --baseURL "http://localhost:${PORT}/" --gc --source "$ROWEB3" 2>&1 | tee /tmp/roweb3-hugo.log || true
+if [[ ! -f "$PUBLIC/$DRAFT/index.html" ]]; then
+  echo "[error] build failed — $PUBLIC/$DRAFT/index.html missing" >&2
+  echo "  see /tmp/roweb3-hugo.log and $DOI_PARTIAL" >&2
+  exit 1
+fi
+# quick verify: CSS uses localhost, footnote renders as superscript
+if grep -q 'http://localhost:'"$PORT"'/main.min' "$PUBLIC/$DRAFT/index.html"; then
+  echo "  css: ok (localhost baseURL)"
+else
+  echo "  warn: css still points at https://ropensci.org/ — rebuild with --baseURL failed" >&2
+fi
+if grep -q 'fnref:1' "$PUBLIC/$DRAFT/index.html"; then
+  echo "  footnote: ok (sup 1 + footnotes div)"
+else
+  echo "  warn: footnote [^1] not rendered — check $ROWEB3/content/$DRAFT/index.md" >&2
+fi
+
+echo "[3/4] serve $PUBLIC on http://localhost:${PORT}/"
+pkill -f "python3 -m http.server ${PORT}" 2>/dev/null || true
+sleep 0.5
+nohup python3 -m http.server "$PORT" --directory "$PUBLIC" > /tmp/roweb3-server.log 2>&1 &
+sleep 1
+if ! curl -sf -o /dev/null "http://localhost:${PORT}/$DRAFT"; then
+  echo "[error] server not responding on port $PORT (see /tmp/roweb3-server.log)" >&2
+  exit 1
+fi
+
+URL="http://localhost:${PORT}/$DRAFT"
+echo "[4/4] preview ready: $URL"
+echo "  compare production: https://ropensci.org/blog/2019/01/22/waterinfo-tidal-eel/ (footnotes example)"
+
+if [[ "$OPEN" == true ]]; then
+  if command -v open >/dev/null 2>&1; then
+    open "$URL"
+  else
+    echo "  open $URL in browser"
+  fi
+fi
+
+cat <<EOF
+
+Cleanup when done:
+  git -C "$ROWEB3" checkout -- themes/ropensci/layouts/partials/blogs/doi.html
+  pkill -f "python3 -m http.server"
+EOF
