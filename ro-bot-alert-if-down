@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+URL="https://reviewbot.ropensci.org"
+status=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+
+if [[ "$status" != "404" ]]; then
+    echo -e "reviewbot is down"
+    exit 1
+fi
+
+
