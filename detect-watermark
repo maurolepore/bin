@@ -1,0 +1,54 @@
+#!/Users/maurolepore/.venvs/synthid/bin/python
+import sys
+import torch
+import transformers
+from synthid_text import detector_frequentist, logits_processing, synthid_mixin
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: detect-watermark <path/to/file.txt>")
+        sys.exit(1)
+
+    file_path = sys.argv[1]
+    
+    # Read the target file
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            text_content = f.read()
+    except Exception as e:
+        print(f"Error reading file: {e}")
+        sys.exit(1)
+
+
+    # Initialize tokenizer (using default gemma config model as baseline)
+    # model_name = 'google/gemma-3-270m-it'
+    model_name = 'gpt2'
+    tokenizer = transformers.AutoTokenizer.from_pretrained(model_name)
+
+    # Tokenize text
+    device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+    inputs = tokenizer(text_content, return_tensors='pt').to(device)
+    tokens = inputs['input_ids']
+
+    # Set up detector with default config
+    logits_processor = logits_processing.SynthIDLogitsProcessor(
+        **synthid_mixin.DEFAULT_WATERMARKING_CONFIG
+    )
+    detector = detector_frequentist.FrequentistDetector(
+        logits_processor,
+        eos_token_id=tokenizer.eos_token_id
+    )
+
+    # Calculate p-value
+    p_value = detector.p_value(tokens)[0]
+    print(f"File: {file_path}")
+    print(f"p-value: {p_value:.4e}")
+    
+    if p_value < 0.05:
+        print("Result: Watermark detected (Strong statistical evidence)")
+    else:
+        print("Result: No watermark detected")
+
+if __name__ == '__main__':
+    main()
+
