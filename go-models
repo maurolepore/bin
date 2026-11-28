@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+cat <<'RO_TEMPLATE_EOF'
+                           ┌───────────────────────────────────────────────────┐
+                           │                 Task Entry Point                  │
+                           └─────────────────────────┬─────────────────────────┘
+                                                     │
+            ┌────────────────────────────────────────┼────────────────────────────────────────┐
+            ▼                                        ▼                                        ▼
+[ Daily Coding Loops (Free First) ]     [ Complex PR & Architecture ]     [ Docs, Chat, Vision & Fallbacks ]
+Beam Free (Free promo · text/code)      Kimi K3 ($15/mo · 0d ret.)        Hy4 flash Free (Free · vision/0d)
+Hy4 flash Free (Free · vision/0d)       DeepSeek V4 Pro ($15/mo · 2× pk)  Nemotron 3.5 Super VL Free (UI)
+GLM-5.3-Flash ($60/mo · fallback)                                         DeepSeek V4.1 Flash ($100/mo/ZDR)
+
+RO_TEMPLATE_EOF

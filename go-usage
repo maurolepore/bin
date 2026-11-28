@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 
 curl https://opencode.ai/inference/go/v1/usage \
-  -H "Authorization: Bearer $OPENCODE_GO_API_KEY"
+  -H "Authorization: Bearer $OPENCODE_GO_API_KEY" | jq
